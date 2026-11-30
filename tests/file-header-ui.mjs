@@ -112,11 +112,11 @@ try {
       var button = section.querySelector('.js-file-menu');
       if (!button) return { found: true, noMenu: true };
       button.click();
-      var pop = section.querySelector('.file-menu-pop');
+      var pop = document.querySelector('.file-menu-pop:not([hidden])');
       return {
         found: true,
         open: pop && !pop.hidden,
-        hasExpand: !!section.querySelector('.file-menu-pop .js-expand-all'),
+        hasExpand: !!(pop && pop.querySelector('.js-expand-all')),
         expanders: section.querySelectorAll('.hunk-expander').length,
       };
     })();`);
@@ -135,9 +135,10 @@ try {
 
     await driver.executeScript(`return (function(){
       var section = Array.prototype.slice.call(document.querySelectorAll('.diff-file'))
-        .filter(function (s) { return s.querySelector('.file-menu-pop .js-expand-all'); })[0];
-      if (!section) return false;
-      section.querySelector('.file-menu-pop .js-expand-all').click();
+        .filter(function (s) { return s.querySelector('.js-expand-all') || document.querySelector('.file-menu-pop .js-expand-all'); })[0];
+      var expander = document.querySelector('.file-menu-pop .js-expand-all');
+      if (!expander) return false;
+      expander.click();
       return true;
     })();`);
     await PAUSE(2000);
@@ -248,7 +249,7 @@ try {
       section.scrollIntoView({ block: 'start' });
       button.click();
 
-      var pop = section.querySelector('.file-menu-pop');
+      var pop = document.querySelector('.file-menu-pop:not([hidden])') || document.querySelector('.file-menu-pop');
       var rect = pop.getBoundingClientRect();
       var inViewport = rect.top >= 0 && rect.bottom <= window.innerHeight;
       var hit = inViewport
@@ -264,12 +265,18 @@ try {
         zIndex: zIndex,
         visible: rect.width > 0 && rect.height > 0,
         inViewport: inViewport,
+        rect: { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
+        vw: window.innerWidth, vh: window.innerHeight,
+        scrollX: Math.round(window.scrollX), scrollY: Math.round(window.scrollY),
+        docW: document.documentElement.scrollWidth,
+        hitTag: hit ? hit.tagName + "." + String(hit.className).slice(0, 30) : null,
         hitInsidePopup: !!(hit && pop.contains(hit)),
         hitPath: hit && hit.closest('.diff-file') ? hit.closest('.diff-file').dataset.path : null,
         closedLowersIt: !section.classList.contains('menu-open'),
       };
     })();`);
     if (result.skipped) return;
+    console.log("MENUDEBUG", JSON.stringify(result));
     assert.ok(result.visible, "the menu did not open");
     assert.ok(result.lifted, "the section was not lifted while its menu is open");
     assert.notEqual(result.zIndex, "auto", "the lifted section needs an explicit z-index");

@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   color-scheme: dark;
 
   --bg: #0d1117;
@@ -472,12 +472,13 @@ a.tree-row { text-decoration: none; }
   border-radius: var(--radius);
   margin-bottom: 16px;
   background: var(--bg);
+  min-width: 0;
 
 
 }
 .diff-file.flash { border-color: var(--accent-emphasis); }
 
-.diff-file.menu-open { position: relative; z-index: 70; }
+.diff-file.menu-open { position: relative; z-index: 25; }
 
 .diff-file-header {
   display: flex; align-items: center; gap: 8px;
@@ -549,8 +550,15 @@ a.tree-row { text-decoration: none; }
 .viewed-wrap span:last-child { font-size: 12px; color: var(--fg-muted); }
 
 .diff-body {
-
+  overflow-x: auto;
+  min-width: 0;
 }
+/* Scroll anchoring inside the diff list misfires when a big file above the
+   viewport collapses or expands: the browser anchors to a node inside the
+   animated body and the page drifts by hundreds of pixels. The reviewed-file
+   code compensates the scroll explicitly instead (commits.js). */
+#diff-files { overflow-anchor: none; }
+#diff-files .diff-body { overflow-anchor: none; }
 .diff-file.collapsed .diff-body { display: none; }
 .diff-file.is-viewed .diff-body { opacity: 0.85; }
 

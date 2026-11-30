@@ -437,17 +437,47 @@
 
   PR.closeFileMenus = function () {
     if (!openFileMenu) return;
-    openFileMenu.pop.hidden = true;
-    openFileMenu.button.setAttribute("aria-expanded", "false");
+    var menu = openFileMenu;
+    menu.pop.hidden = true;
+    menu.pop.style.left = "";
+    menu.pop.style.right = "";
+    menu.pop.style.top = "";
+    menu.pop.style.bottom = "";
+    menu.pop.style.position = "";
+    menu.button.setAttribute("aria-expanded", "false");
 
-    var section = openFileMenu.button.closest(".diff-file");
+    // The popup lives on the body while open so the page chrome and the next
+    // file header can never paint over it; put it back where it belongs.
+    if (menu.origin && menu.origin.isConnected) menu.origin.appendChild(menu.pop);
+
+    var section = menu.button.closest(".diff-file");
     if (section) section.classList.remove("menu-open");
     openFileMenu = null;
   };
 
 
+  // Places the detached popup under its button, clamped to the viewport.
+  function positionFileMenu(pop, button) {
+    var box = button.getBoundingClientRect();
+    var width = pop.offsetWidth;
+    var left = box.right - width;
+    var margin = PR.FILE_MENU.EDGE_MARGIN;
+    if (left < margin) left = Math.min(box.left, window.innerWidth - width - margin);
+    if (left < margin) left = margin;
+
+    var top = box.bottom + 4;
+    if (top + pop.offsetHeight > window.innerHeight - margin) top = Math.max(margin, box.top - pop.offsetHeight - 4);
+
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+
   PR.toggleFileMenu = function (button) {
-    var pop = button.parentNode.querySelector(".file-menu-pop");
+    var menu = button.parentNode;
+    // While open the popup lives on the body, so an already-open menu must be
+    // found through openFileMenu, not through the (now empty) .file-menu span.
+    var pop = openFileMenu && openFileMenu.button === button ? openFileMenu.pop : menu.querySelector(".file-menu-pop");
     if (!pop) return;
 
     var alreadyOpen = openFileMenu && openFileMenu.button === button;
@@ -457,27 +487,29 @@
     pop.hidden = false;
     button.setAttribute("aria-expanded", "true");
 
-    // Anchor left when the menu would overflow the viewport.
-    var flip = PR.FILE_MENU;
-    pop.style.left = PR.P_EMPTY;
-    pop.style.right = PR.P_EMPTY;
-    if (pop.getBoundingClientRect().left < flip.EDGE_MARGIN) {
-      pop.style.right = flip.RIGHT_AUTO;
-      pop.style.left = flip.LEFT_ZERO;
-    }
+    pop.style.position = "fixed";
+    document.body.appendChild(pop);
+    positionFileMenu(pop, button);
 
     var section = button.closest(".diff-file");
     if (section) section.classList.add("menu-open");
-    openFileMenu = { button: button, pop: pop };
+    openFileMenu = { button: button, pop: pop, origin: menu };
   };
 
   document.addEventListener("click", function (event) {
     if (!openFileMenu) return;
-    if (event.target.closest(".file-menu")) return;
+    if (event.target.closest(".file-menu") || event.target.closest(".file-menu-pop")) return;
     PR.closeFileMenus();
   });
   document.addEventListener(PR.EVENT.KEYDOWN, function (event) {
     if (event.key === PR.KEY.ESCAPE) PR.closeFileMenus();
   });
-  window.addEventListener("scroll", PR.closeFileMenus, true);
+  window.addEventListener("scroll", function () {
+    if (!openFileMenu) return;
+    if (!openFileMenu.button.isConnected) { PR.closeFileMenus(); return; }
+    positionFileMenu(openFileMenu.pop, openFileMenu.button);
+  }, true);
+  window.addEventListener("resize", function () {
+    if (openFileMenu) positionFileMenu(openFileMenu.pop, openFileMenu.button);
+  });
 })();

@@ -559,6 +559,93 @@ try {
     assert.equal(state.restored, state.before, "unmarking did not restore the count");
   });
 
+  await check("collapsing or expanding a viewed file above the viewport does not move the file below it", async () => {
+    const state = await js(`(async () => {
+      // Widget.cs is above generated.ts in the rendered list; collapsing it
+      // above the viewport must not move generated.ts.
+      const target = [...document.querySelectorAll('.diff-file')].find(s => s.dataset.path.endsWith('Widget.cs'));
+      const reference = [...document.querySelectorAll('.diff-file')].find(s => s.dataset.path.endsWith('generated.ts'));
+
+      reference.scrollIntoView({ block: 'end' });
+      await new Promise(r => setTimeout(r, 500));
+
+      const rectTarget = target.getBoundingClientRect();
+      const refTop = reference.getBoundingClientRect().top;
+      const scrollStart = Math.round(window.scrollY);
+
+      target.querySelector('.viewed-wrap').click();
+      await new Promise(r => setTimeout(r, PR.UI.VIEWED_ANIM_MS + 400));
+      const collapsed = {
+        refTop: reference.getBoundingClientRect().top,
+        scroll: Math.round(window.scrollY),
+        height: target.querySelector('.diff-body').getBoundingClientRect().height,
+        cls: target.classList.contains('collapsed'),
+      };
+
+      target.querySelector('.viewed-wrap').click();
+      await new Promise(r => setTimeout(r, 600));
+      const expanded = {
+        refTop: reference.getBoundingClientRect().top,
+        scroll: Math.round(window.scrollY),
+        cls: target.classList.contains('collapsed'),
+      };
+
+      return {
+        wasAbove: rectTarget.bottom < 0,
+        refTop, scrollStart,
+        collapseShift: Math.round(collapsed.refTop - refTop),
+        expandShift: Math.round(expanded.refTop - refTop),
+        collapsed, expanded,
+      };
+    })()`);
+    assert.ok(state.wasAbove, "the toggled file was not above the viewport, so the probe proves nothing");
+    assert.equal(state.collapsed.cls, true, "marking viewed did not collapse the file");
+    assert.ok(state.collapsed.height === 0, "the collapsed body still has height");
+    assert.ok(Math.abs(state.collapseShift) <= 2, `collapsing moved the file below it by ${state.collapseShift}px`);
+    assert.equal(state.expanded.cls, false, "unmarking did not expand the file");
+    assert.ok(Math.abs(state.expandShift) <= 2, `expanding moved the file below it by ${state.expandShift}px`);
+  });
+
+  await check("the file menu opens, is clickable and closes on the second click", async () => {
+    const state = await js(`(() => {
+      const section = [...document.querySelectorAll('.diff-file')].find(s => s.dataset.path.endsWith('Widget.cs'));
+      const button = section.querySelector('.js-file-menu');
+      section.scrollIntoView({ block: 'start' });
+
+      button.click();
+      const pop = document.querySelector('.file-menu-pop:not([hidden])');
+      const open = {
+        found: !!pop,
+        livesOnBody: pop ? pop.parentNode === document.body : null,
+        fixed: pop ? getComputedStyle(pop).position === 'fixed' : null,
+        insideViewport: pop ? (() => { const r = pop.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight; })() : null,
+        hitInsidePopup: (() => {
+          if (!pop) return null;
+          const r = pop.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) return null;
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return pop.contains(hit);
+        })(),
+        lifted: section.classList.contains('menu-open'),
+      };
+
+      button.click();
+      const closed = {
+        noVisiblePop: !document.querySelector('.file-menu-pop:not([hidden])'),
+        lowered: !section.classList.contains('menu-open'),
+      };
+      return { open, closed };
+    })()`);
+    assert.ok(state.open.found, "the menu did not open");
+    assert.equal(state.open.lifted, true, "the section was not lifted while its menu is open");
+    assert.equal(state.open.livesOnBody, true, "the open menu is not on the body, so other headers can paint over it");
+    assert.equal(state.open.fixed, true, "the open menu is not fixed-positioned");
+    assert.equal(state.open.insideViewport, true, "the open menu is clamped outside the viewport");
+    assert.notEqual(state.open.hitInsidePopup, false, "another element paints over the open menu");
+    assert.equal(state.closed.noVisiblePop, true, "the second click did not close the menu");
+    assert.equal(state.closed.lowered, true, "closing the menu did not drop the section back down");
+  });
+
   await check("Copy path shows the path instead of failing silently", async () => {
     const state = await js(`(async () => {
       const button = document.querySelector('.js-copy-path');

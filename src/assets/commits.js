@@ -28,7 +28,7 @@
         collapseWithAnimation(section);
       } else if (!on) {
         state.collapsed.delete(path);
-        section.classList.remove(PR.SELECTORS.COLLAPSED);
+        expandSection(section);
       }
     } else if (on) {
       state.collapsed.add(path);
@@ -145,6 +145,17 @@
   }
 
 
+  // Collapsing or expanding a section above the viewport changes the page height
+  // above it. The browser's scroll anchoring often picks an element inside the
+  // animated body and drifts the page by hundreds of pixels, so we compensate
+  // explicitly and opt the diff list out of scroll anchoring in CSS.
+  function adjustScrollAroundResize(section, change) {
+    if (!change) return;
+    var rect = section.getBoundingClientRect();
+    if (rect.bottom >= 0) return; // visible or below: nothing above the viewport changed
+    window.scrollBy(0, change);
+  }
+
   function collapseWithAnimation(section) {
     var body = section.querySelector(PR.SELECTORS.DIFF_BODY);
     if (!body || !section.isConnected) {
@@ -153,6 +164,7 @@
     }
 
     var height = body.getBoundingClientRect().height;
+    var aboveViewport = section.getBoundingClientRect().bottom < 0;
     body.style.height = height + "px";
     body.style.overflow = PR.SELECTORS.HIDDEN;
     body.style.transition = "height " + PR.UI.VIEWED_ANIM_MS + "ms cubic-bezier(0.4, 0, 0.2, 1), opacity " +
@@ -170,8 +182,21 @@
       body.style.height = "";
       body.style.overflow = "";
       body.style.opacity = "";
+      section.dataset.expandedHeight = String(height);
       section.classList.add(PR.SELECTORS.COLLAPSED);
+      if (aboveViewport) adjustScrollAroundResize(section, -height);
     }, PR.UI.VIEWED_ANIM_MS);
+  }
+
+
+  function expandSection(section) {
+    var height = parseFloat(section.dataset.expandedHeight || "");
+    if (!height) {
+      var body = section.querySelector(PR.SELECTORS.DIFF_BODY);
+      height = body ? body.scrollHeight : 0;
+    }
+    section.classList.remove(PR.SELECTORS.COLLAPSED);
+    if (section.getBoundingClientRect().bottom < 0) adjustScrollAroundResize(section, height);
   }
 
 
