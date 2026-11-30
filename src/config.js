@@ -33,7 +33,7 @@ export const P = {
 
 export const APP = {
   NAME: "pr-review",
-  VERSION: "1.3.4",
+  VERSION: "1.3.5",
 
   PROTOCOL_VERSION: "1",
 };
